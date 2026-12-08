@@ -2,7 +2,8 @@ import {
   calcularPeriodo, configPadrao, dataBR, formatarHora, formatarHorasPlanilha, formatarSaldo, formatarSaldoPlanilha, gerarNotificacao,
   justificativaValida, manuaisSubstituidas, migrarConfig, NOMES_DIAS, dataValida, diaDaSemana, respostasVigentes, segundosEntre,
 } from '../../motor/src/index';
-import type { AlertaGravado, Ajuste, BatidaRegistrada, ConfigCalculo, Estado, Papel, Resposta } from '../../motor/src/index';
+import type { AjusteGravado, AlertaGravado, Ajuste, BatidaRegistrada, ConfigCalculo, Estado, Papel, Resposta } from '../../motor/src/index';
+import { acertosPendentes } from './nucleo/acertos';
 import { tratarRequisicao, type DependenciasApi } from './nucleo/api';
 import {
   avisoDeCarinho, avisosDeAlertas, avisosDeBatidas, avisosDePendencias, avisosDeRecadosExtras, avisosDoDia, pendenciasAbertas, tagDoEvento, type Aviso, type DadosAviso,
@@ -36,6 +37,48 @@ function instalarRecadosExtras(): void {
   const atuais = lerRecadosExtras();
   const juntos = [...new Set([...atuais, ...(JSON.parse(__RECADOS_EXTRAS__) as string[])])].sort();
   if (juntos.length !== atuais.length) props.gravarTexto('RECADOS_EXTRAS', JSON.stringify(juntos));
+}
+
+/** Acertos de uma vez só no banco, embutidos no build pela variável ACERTOS (veja nucleo/acertos.ts). */
+declare const __ACERTOS__: string;
+
+function lerAcertosFeitos(): string[] {
+  try {
+    return JSON.parse(props.lerTexto('ACERTOS_FEITOS') ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+}
+
+function instalarAcertos(): void {
+  const pendentesAgora = (): ReturnType<typeof acertosPendentes> => {
+    try {
+      return acertosPendentes(__ACERTOS__, lerAcertosFeitos());
+    } catch (e) {
+      console.error(e); // acerto mal escrito no build: não aplica nada e não atrapalha o resto do robô
+      return [];
+    }
+  };
+  if (pendentesAgora().length === 0) return;
+  comTrava(() => {
+    // Relê dentro da trava: o tick e o doGet podem ter chegado juntos.
+    const feitos = lerAcertosFeitos();
+    for (const a of pendentesAgora()) {
+      if (a.inicioBanco) gravarInicioBanco(a.inicioBanco.data, a.inicioBanco.saldoMinutos);
+      const igual = (x: AjusteGravado): boolean =>
+        x.ativo && x.tipo === 'ajuste_banco' && x.data === a.ajuste?.data && x.segundos === a.ajuste.minutos * 60 && x.justificativa === a.ajuste.motivo;
+      if (a.ajuste && !planilha.lerAjustes().some(igual)) {
+        planilha.acrescentarAjuste({
+          id: Utilities.getUuid(), data: a.ajuste.data, tipo: 'ajuste_banco', segundos: a.ajuste.minutos * 60,
+          justificativa: a.ajuste.motivo, ativo: true, criadoEm: agoraLocal().iso, autor: 'planilha',
+        });
+      }
+      // Marca na hora: se algo falhar no próximo, este não é aplicado de novo.
+      feitos.push(a.id);
+      props.gravarTexto('ACERTOS_FEITOS', JSON.stringify(feitos));
+    }
+    atualizarDias();
+  });
 }
 
 function instalarContaEmbutida(): void {
@@ -307,9 +350,10 @@ const dependencias: DependenciasApi = {
 export function doGet(): GoogleAppsScript.Content.TextOutput {
   instalarContaEmbutida();
   instalarRecadosExtras();
+  instalarAcertos();
   const quando = (ms: number): string => textoLocal(new Date(ms)).replace(' ', 'T');
   const acessos = sessoes.resumoSessoes(props.armazem).map((s) => ({ ...s, criada: quando(s.criada), usadaEm: quando(s.usadaEm) }));
-  return json({ ok: true, app: 'Ponto Certo', hora: agoraLocal().iso, acessos, notificacoes: { servidorPronto: fcm.servidorPronto(), aparelhos: fcm.quantidadeAparelhos(), lista: fcm.resumoAparelhos(), recadosAgendados: lerRecadosExtras().filter((iso) => iso >= agoraLocal().iso) } });
+  return json({ ok: true, app: 'Ponto Certo', hora: agoraLocal().iso, acessos, acertosAplicados: lerAcertosFeitos().length, ajustesAtivos: planilha.lerAjustes().filter((a) => a.ativo).length, notificacoes: { servidorPronto: fcm.servidorPronto(), aparelhos: fcm.quantidadeAparelhos(), lista: fcm.resumoAparelhos(), recadosAgendados: lerRecadosExtras().filter((iso) => iso >= agoraLocal().iso) } });
 }
 
 export function doPost(e: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Content.TextOutput {
@@ -370,6 +414,7 @@ export function configurar(): void {
 export function tick(): void {
   instalarContaEmbutida();
   instalarRecadosExtras();
+  instalarAcertos();
   const agora = agoraLocal().momento.segundos;
   const completa = Math.floor(agora / 60) % 15 === 0;
   const noExpediente = agora >= INICIO_EXPEDIENTE && agora <= FIM_EXPEDIENTE;
@@ -453,6 +498,13 @@ export function menuInicioBanco(): void {
     ui.alert('Saldo inválido. Digite só o número de minutos, com sinal de menos se for negativo.');
     return;
   }
+  gravarInicioBanco(data, minutos);
+  atualizarDias();
+  ui.alert(`Pronto: o banco começa em ${data}, com saldo inicial de ${minutos} min. A aba "Dias" foi recalculada.`);
+}
+
+function gravarInicioBanco(data: string, minutos: number): void {
+  const atual = config();
   const nova: ConfigCalculo = {
     ...atual,
     inicioBanco: data,
@@ -460,8 +512,6 @@ export function menuInicioBanco(): void {
     jornadas: atual.jornadas.map((j, i) => (i === 0 && j.inicio > data ? { ...j, inicio: data } : j)),
   };
   props.gravarConfig(nova);
-  atualizarDias();
-  ui.alert(`Pronto: o banco começa em ${data}, com saldo inicial de ${minutos} min. A aba "Dias" foi recalculada.`);
 }
 
 /** Desconto ou crédito no banco lançado pela planilha (ex.: dia compensado que o RH descontou), sempre com motivo. */
