@@ -17,12 +17,7 @@ export function Config() {
   const diasComCarga = jornada.cargaPorDiaSemana.map((c, i) => (c > 0 ? NOMES_DIAS[i] : null)).filter(Boolean);
   const cargas = [...new Set(jornada.cargaPorDiaSemana.filter((c) => c > 0))];
   const { regras, feriados } = estado.config;
-  const porBatida = jornada.entrada !== undefined && jornada.saida !== undefined;
-  const tolerancia = !regras.toleranciaLigada
-    ? 'desligada'
-    : porBatida
-      ? `até ${formatarDuracao(regras.tolerancia)} somando entrada e saída`
-      : `±${formatarDuracao(regras.tolerancia)} no total do dia`;
+  const tolerancia = regras.toleranciaLigada ? `até ${formatarDuracao(regras.tolerancia)} a mais ou a menos no dia` : 'desligada';
   const saude = avaliarSaude(estado.saude, new Date());
   const conf = estado.saude.ultimaConferencia;
 
@@ -55,7 +50,8 @@ export function Config() {
       <div class="secao">Regras do cálculo</div>
       <div class="cartao lista">
         <div class="item"><span>Tolerância da CLT</span><b>{tolerancia}</b></div>
-        {regras.toleranciaLigada && porBatida && <div class="item"><span>Passou da tolerância</span><b>conta o registrado · almoço conta exato</b></div>}
+        {regras.toleranciaLigada && <div class="item"><span>Passou da tolerância</span><b>conta tudo</b></div>}
+        <div class="item"><span>Conta</span><b>por hora e minuto, como o cartão do RH</b></div>
         <div class="item"><span>Batida duplicada</span><b>até {formatarDuracao(regras.limiteDuplicada)} depois</b></div>
         <div class="item"><span>Início do banco</span><b>{dataBR(estado.config.inicioBanco)} · saldo {formatarSaldo(estado.config.saldoInicial)}</b></div>
         <div class="item"><span>Feriados</span><b>nacionais{feriados.incluir.length ? ` + ${feriados.incluir.length} locais` : ''}{feriados.excluir.length ? ` − ${feriados.excluir.length}` : ''}</b></div>

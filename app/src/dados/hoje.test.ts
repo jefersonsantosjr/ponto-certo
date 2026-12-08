@@ -19,9 +19,9 @@ describe('resumoHoje', () => {
 
   it('trabalhado ao vivo soma o tempo desde a última entrada', () => {
     expect(r.dentro).toBe(true);
-    expect(r.trabalhadoAoVivo).toBe(14614 + (paraSegundos('15:42:00') - paraSegundos('13:15:12')));
+    expect(r.trabalhadoAoVivo).toBe(14640 + (paraSegundos('15:42:00') - paraSegundos('13:15:12'))); // 07:59→12:03 por minuto
     expect(r.carga).toBe(31680);
-    expect(r.previsao).toBe(paraSegundos('17:50:22')); // entrada 07:59:38 gasta 22s dos 10min; sobram 9min38s para a saída
+    expect(r.previsao).toBe(paraSegundos('17:49:00')); // completa a carga às 17:59; com a tolerância, 10min antes
   });
 
   it('rotula as batidas de hoje', () => {

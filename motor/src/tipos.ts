@@ -54,7 +54,7 @@ export interface VersaoJornada {
 
 export interface Regras {
   toleranciaLigada: boolean;
-  /** Limite do dia: com horário de referência, para a soma das variações de entrada e saída; sem ele (configs antigas), para o total do dia. */
+  /** Tolerância da CLT: saldo do dia de até este tanto, para mais ou para menos, zera (como o sistema do RH). */
   tolerancia: Segundos;
   limiteDuplicada: Segundos;
   minimoParaDescontarAlmoco: Segundos;
@@ -106,14 +106,6 @@ export type Pendencia =
 
 export type StatusDia = 'normal' | 'sem_batida' | 'fim_de_semana' | 'feriado' | 'em_andamento' | 'futuro';
 
-/** Diferença de uma batida (entrada ou última saída) para o horário de referência. */
-export interface MarcacaoTolerada {
-  marcacao: 'entrada' | 'saida';
-  segundos: Segundos;
-  /** Diferença para o horário de referência; positiva = a favor dela (chegou antes ou saiu depois). */
-  diferenca: Segundos;
-}
-
 export interface ResultadoDia {
   data: DataISO;
   diaUtil: boolean;
@@ -128,10 +120,6 @@ export interface ResultadoDia {
   toleranciaAplicada: boolean;
   /** Quanto a tolerância tirou do saldo bruto (saldo = saldoBruto − ajusteTolerancia). */
   ajusteTolerancia: Segundos;
-  /** Tudo o que variou na entrada e na saída, tendo a tolerância valido ou não (vazio na regra antiga, do total do dia). */
-  variacoes: MarcacaoTolerada[];
-  /** As variações que a tolerância segurou: todas (soma dentro do limite) ou nenhuma. */
-  tolerancias: MarcacaoTolerada[];
   almocoDescontado: Segundos;
   abonado: Segundos;
   classificacao?: ClassificacaoDia;

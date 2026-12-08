@@ -166,7 +166,7 @@ O robô também busca `from:controlid.com.br` e e-mails de qualquer remetente co
 
 ### 6.1 Convenções
 
-- **Unidade:** segundos. O comprovante traz os segundos (07:59:38) e o RH conta os segundos, então o cálculo também conta. Telas, notificações e relatórios mostram os segundos: horários como 07:59:38 e durações como −1h27min12s (no Excel, −1:27:12).
+- **Unidade:** o comprovante traz os segundos (07:59:38), e telas, notificações e relatórios mostram os horários assim. A **conta**, porém, usa só hora e minuto de cada batida (07:59:38 vale 07:59), como o cartão de ponto do RH: conferido nos cartões de outubro e novembro de 2026, que batem minuto a minuto com essa conta (decisão de 07/12/2026). Durações aparecem como −1h27min (no Excel, −1:27:00).
 - **Dia da batida:** a data do "Data e Horário do Registro", no horário local de Brasília, sem nenhuma conversão de fuso.
 - **Saldo do mês:** soma dos dias fechados do mês do calendário.
 - **Dia útil:** dia com carga maior que zero na jornada vigente e que não é feriado.
@@ -182,7 +182,7 @@ Versão inicial, que vale desde o início do banco:
 |---|---|
 | Dias | segunda a sexta |
 | Carga diária | 8h48 |
-| Horário de referência | entrada 08:00, saída 18:00 (usado na tolerância, passo 9 de 6.4) |
+| Horário de referência | entrada 08:00, saída 18:00 (só informativo; a tolerância olha o saldo do dia, passo 9 de 6.4) |
 | Almoço padrão | 1h12 |
 | Horário de saída para o almoço | entre 12:00 e 15:00 |
 | Sábado e domingo | carga 0 |
@@ -197,7 +197,7 @@ Versão inicial, que vale desde o início do banco:
 
 1. **Batidas:** comprovantes da pessoa certa (inclusive incompletos e provisórios) mais as batidas manuais ativas, em ordem de horário.
 2. **Duplicadas:** uma batida até **5 min (300 s)** depois da batida anterior que ficou é marcada "duplicada" e não conta. Fica a primeira, e o comprovante sempre vale mais que uma batida manual. Ela pode desfazer isso respondendo "essa batida conta".
-3. **Pares:** as batidas são agrupadas de duas em duas (1ª–2ª, 3ª–4ª, …). Se a quantidade for ímpar, contam só os pares completos e abre a pendência "batida faltando".
+3. **Pares:** as batidas são agrupadas de duas em duas (1ª–2ª, 3ª–4ª, …), cada uma contada por hora e minuto, sem os segundos. Se a quantidade for ímpar, contam só os pares completos e abre a pendência "batida faltando".
 4. **Intervalos entre os pares:**
    - O **almoço** é o intervalo que começa entre 12:00 e 15:00. Se houver mais de um, é o que durou mais perto de 1h12.
    - Se nenhum intervalo começar nesse horário, ou se houver empate, o almoço provisório é o intervalo mais perto de 1h12, e abre a pendência "qual foi o almoço?".
@@ -206,15 +206,14 @@ Versão inicial, que vale desde o início do banco:
 6. **Trabalhado** = soma dos pares + saídas abonadas + abonos manuais do dia − almoço descontado (passo 5).
 7. **Carga do dia:** a da jornada vigente. É 0 em fim de semana e feriado, e também quando o dia foi classificado como atestado, abonado, férias ou feriado.
 8. **Saldo bruto** = trabalhado − carga.
-9. **Tolerância da CLT (art. 58 §1º)**, ligada por padrão, **pela soma do dia** (regra enviada pelo RH em 09/11/2026):
-   - a **entrada** (primeira batida) é comparada com 08:00, e a **saída** (última batida, se a quantidade for par) com 18:00;
-   - somam-se as duas variações em valor absoluto: chegar ou sair, antes ou depois, tudo é variação;
-   - soma de até **10 min (600 s, inclusive)**: nada conta, nem atraso nem crédito (saldo = saldo bruto − as variações);
-   - a partir de 10min01s, **conta tudo como registrado**, inclusive a batida que sozinha estaria dentro de 5 min;
-   - exemplos do RH (jornada 08:00–17:00): 08:03 e 17:04 somam 7 min, sem desconto nem crédito; 08:07 e 17:05 somam 12 min, conta o registrado;
-   - o **almoço não tem tolerância**: conta pela duração exata;
-   - a tela do dia e a planilha mostram a conta do dia, dentro ou fora do limite, para conferir com a folha do RH (ex.: "Sem tolerância da CLT: entrada 07:56:00 (4min antes) + saída 18:21:00 (21min depois) = 25min no dia, passou de 10min, conta o registrado");
-   - configs gravadas antes disso, sem horário de referência, são completadas automaticamente pelo robô; uma jornada sem horário de referência usa a regra antiga (±10 min no total do dia).
+9. **Tolerância da CLT (art. 58 §1º)**, ligada por padrão, **como o sistema do RH aplica** (decisão de 07/12/2026):
+   - olha só o **saldo do dia** (trabalhado − carga), com o almoço e tudo;
+   - saldo de até **10 min, para mais ou para menos (600 s, inclusive)**: zera, nem atraso nem crédito;
+   - a partir de 11 min (a conta é por minuto), **conta tudo**;
+   - só vale em dia com carga; no fim de semana e no feriado, o pouco que trabalhou conta;
+   - por que essa regra: os cartões de ponto de outubro e novembro de 2026 foram reproduzidos dia a dia com ela, enquanto a regra do texto que o RH mandou em 09/11 (soma das variações de entrada e saída) errava vários dias. O próprio exemplo 2 do texto (08:07 e 17:05, saldo −2 min) o sistema deles zeraria;
+   - pela leitura literal da lei (5 min em cada batida, 10 no dia), essa regra tira alguns minutos quando ela sai de 6 a 10 min depois das 18:00 e perdoa outros (almoço longo ou saída antecipada dentro do limite). O app segue o RH para que toda diferença que sobrar seja uma batida, não uma regra;
+   - a tela do dia e a planilha dizem quando a tolerância zerou o dia (ex.: "Tolerância da CLT: saldo de +8min no dia, dentro de 10min, não conta").
 10. **Dia útil sem nenhuma batida:** saldo = −carga, e abre a pendência "folga, atestado, férias ou feriado?". Enquanto não houver resposta, conta como **folga do banco**.
 
 ### 6.5 Dia em andamento e previsão de saída
@@ -222,8 +221,8 @@ Versão inicial, que vale desde o início do banco:
 - O dia de hoje aparece com as horas trabalhadas até agora, mas só entra no banco quando termina (23:59). A notificação de saída usa um cálculo provisório do dia.
 - **Previsão de saída:** quando ela está "dentro" (a última batida foi uma entrada), a previsão é a hora dessa última entrada + (carga − horas já trabalhadas).
   - Se ela ainda não almoçou (nenhuma saída começando no horário de almoço), soma o almoço padrão (1h12).
-  - A conta é feita em segundos, e a tela mostra o horário arredondado para o minuto seguinte. Assim, sair naquele minuto fecha o dia sem ficar devendo.
-  - **Com a tolerância (passo 9 de 6.4):** a variação da entrada gasta parte dos 10 min, e o que sobra é a janela da saída em volta das 18:00. Na janela o saldo fica parado: se não fica negativo, a previsão é o começo da janela; se fica, é o primeiro segundo depois dela, quando tudo volta a contar. Antes da janela conta o registrado. Exemplo: entrada 07:57 e almoço de 1h12 → sobram 7 min → previsão 17:53.
+  - A conta é feita por minuto, como o cartão do RH: sair em qualquer segundo daquele minuto dá o mesmo resultado.
+  - **Com a tolerância (passo 9 de 6.4):** um saldo de até −10 min zera, então a previsão é 10 min antes de completar a carga (nunca antes da última entrada). Exemplo: entrada 07:57 e almoço de 1h12 → completa a carga às 17:57 → previsão 17:47.
 
 ### 6.6 Banco de horas
 
@@ -237,7 +236,7 @@ Versão inicial, que vale desde o início do banco:
 Terça, 20/10. Batidas (todas com segundos :00): 07:56, 07:57, 10:00, 10:50, 12:10, 13:22, 18:21.
 
 - 07:57 está a 1 min de 07:56, então é duplicada e não conta.
-- A entrada 07:56 está 4 min antes das 08:00 e a saída 18:21 passou 21 min: somam 25 min, mais que os 10 min da tolerância, então conta o registrado.
+- O saldo do dia passa de 10 min (para menos ou para mais), então a tolerância não zera nada.
 - Pares: 07:56–10:00 (2h04), 10:50–12:10 (1h20), 13:22–18:21 (4h59). Trabalhado = 8h23.
 - Intervalos:
   - 12:10–13:22 começa no horário de almoço e dura 1h12, então é o almoço;
@@ -452,7 +451,7 @@ ponto-certo/
 
 - **Motor (Vitest):** toda regra da seção 6 tem pelo menos um teste. Os casos obrigatórios são:
   - dia normal;
-  - segundos entrando na soma (07:59:38 → 12:03:12);
+  - a conta por minuto (07:59:38 → 12:03:12 conta como 07:59 → 12:03), com a tela mantendo os segundos;
   - duplicada (5min00s depois é duplicada, 5min01s não), inclusive comprovante × manual;
   - saída intermediária abonada e não abonada (o exemplo 6.7);
   - almoço ambíguo;
@@ -461,7 +460,7 @@ ponto-certo/
   - dia útil sem batida e cada uma das respostas possíveis;
   - feriado fixo, Sexta-feira Santa (03/04/2026) e feriado local;
   - trabalho no fim de semana;
-  - tolerância pela soma do dia no limite (10min00s não conta, 10min01s conta o registrado), os dois exemplos do RH, almoço exato e a regra antiga para config sem horário de referência;
+  - tolerância no saldo do dia no limite (±10 min zera, ±11 min conta tudo), almoço longo e saída antecipada dentro do limite, os dois exemplos do texto do RH e dia sem carga;
   - banco passando de um mês para outro;
   - ajuste manual;
   - mudança de versão da jornada;

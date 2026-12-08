@@ -1,6 +1,6 @@
 import {
-  calcularPeriodo, configPadrao, formatarHora, formatarHorasPlanilha, formatarSaldoPlanilha, gerarNotificacao, manuaisSubstituidas,
-  migrarConfig, NOMES_DIAS, dataValida, diaDaSemana, respostasVigentes, segundosEntre,
+  calcularPeriodo, configPadrao, dataBR, formatarHora, formatarHorasPlanilha, formatarSaldo, formatarSaldoPlanilha, gerarNotificacao,
+  justificativaValida, manuaisSubstituidas, migrarConfig, NOMES_DIAS, dataValida, diaDaSemana, respostasVigentes, segundosEntre,
 } from '../../motor/src/index';
 import type { AlertaGravado, Ajuste, BatidaRegistrada, ConfigCalculo, Estado, Papel, Resposta } from '../../motor/src/index';
 import { tratarRequisicao, type DependenciasApi } from './nucleo/api';
@@ -331,6 +331,8 @@ export function onOpen(): void {
     .addSeparator()
     .addItem('Sincronizar agora', 'menuSincronizar')
     .addItem('Ajustar início do banco', 'menuInicioBanco')
+    .addItem('Lançar ajuste do banco (+ ou −)', 'menuAjusteBanco')
+    .addItem('Cancelar ajuste do banco', 'menuCancelarAjuste')
     .addItem('Configurar notificações (Firebase)', 'menuNotificacoes')
     .addItem('Recado de amor diário 💌', 'menuRecado')
     .addToUi();
@@ -460,6 +462,63 @@ export function menuInicioBanco(): void {
   props.gravarConfig(nova);
   atualizarDias();
   ui.alert(`Pronto: o banco começa em ${data}, com saldo inicial de ${minutos} min. A aba "Dias" foi recalculada.`);
+}
+
+/** Desconto ou crédito no banco lançado pela planilha (ex.: dia compensado que o RH descontou), sempre com motivo. */
+export function menuAjusteBanco(): void {
+  const ui = SpreadsheetApp.getUi();
+  const perguntar = (texto: string): string | null => {
+    const r = ui.prompt('Lançar ajuste do banco', texto, ui.ButtonSet.OK_CANCEL);
+    return r.getSelectedButton() === ui.Button.OK ? r.getResponseText().trim() : null;
+  };
+  const data = perguntar('Data do ajuste, no formato AAAA-MM-DD (ex.: 2026-11-28).');
+  if (data === null) return;
+  if (!dataValida(data)) {
+    ui.alert('Data inválida. Use AAAA-MM-DD, por exemplo 2026-11-28.');
+    return;
+  }
+  const texto = perguntar('Quantos minutos? Para descontar, use o sinal de menos (ex.: -520 é −8h40). Para somar, só o número (ex.: 30).');
+  if (texto === null) return;
+  const minutos = Number(texto.replace(/\s/g, '').replace('−', '-').replace(',', '.'));
+  if (!Number.isInteger(minutos) || minutos === 0) {
+    ui.alert('Digite um número inteiro de minutos, diferente de zero (ex.: -520).');
+    return;
+  }
+  const justificativa = perguntar('Motivo do ajuste (aparece no app, no Excel e no PDF).');
+  if (justificativa === null) return;
+  if (!justificativaValida(justificativa)) {
+    ui.alert('Escreva um motivo com pelo menos 3 letras.');
+    return;
+  }
+  const ok = ui.alert('Confirmar ajuste', `${dataBR(data)}: ${formatarSaldo(minutos * 60)} no banco de horas.\nMotivo: ${justificativa}`, ui.ButtonSet.OK_CANCEL);
+  if (ok !== ui.Button.OK) return;
+  dependencias.gravarAjuste({ data, tipo: 'ajuste_banco', segundos: minutos * 60, justificativa }, 'planilha');
+  ui.alert('Pronto: ajuste lançado e a aba "Dias" recalculada. O app mostra na próxima sincronização.');
+}
+
+/** Cancela um ajuste ou abono (fica registrado na aba Ajustes, marcado como não ativo). */
+export function menuCancelarAjuste(): void {
+  const ui = SpreadsheetApp.getUi();
+  const ativos = planilha.lerAjustes().filter((a) => a.ativo).sort((a, b) => a.data.localeCompare(b.data));
+  if (ativos.length === 0) {
+    ui.alert('Não há ajustes nem abonos ativos.');
+    return;
+  }
+  const lista = ativos.map((a, i) => `${i + 1}. ${dataBR(a.data)} · ${a.tipo === 'abono_horas' ? 'abono' : 'ajuste'} de ${formatarSaldo(a.segundos)} · ${a.justificativa}`).join('\n');
+  const r = ui.prompt('Cancelar ajuste do banco', `Digite o número do que quer cancelar:\n\n${lista}`, ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const escolhido = ativos[Number(r.getResponseText().trim()) - 1];
+  if (!escolhido) {
+    ui.alert('Número inválido.');
+    return;
+  }
+  const ok = ui.alert('Confirmar', `Cancelar o ajuste de ${dataBR(escolhido.data)} (${formatarSaldo(escolhido.segundos)})? Ele continua na aba Ajustes, marcado como cancelado.`, ui.ButtonSet.OK_CANCEL);
+  if (ok !== ui.Button.OK) return;
+  comTrava(() => {
+    planilha.desativarAjuste(escolhido.id);
+    atualizarDias();
+  });
+  ui.alert('Pronto: ajuste cancelado e a aba "Dias" recalculada.');
 }
 
 /** Janela para colar o conteúdo do .json da conta de serviço do Firebase (fica só nas Propriedades do Script). */

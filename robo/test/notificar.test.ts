@@ -13,7 +13,7 @@ function bat(data: string, hora: string, extra: Partial<BatidaRegistrada> = {}):
   };
 }
 
-const ONTEM = ['07:59:07', '13:50:38', '15:03:02', '18:15:41'].map((h) => bat('2026-10-22', h)); // +16min10s
+const ONTEM = ['07:58:20', '13:40:10', '14:52:40', '18:14:50'].map((h) => bat('2026-10-22', h)); // +16min (conta por minuto)
 function dados(hojeHoras: string[], agora: string, extra: Partial<DadosAviso> = {}): DadosAviso {
   return { batidas: [...ONTEM, ...hojeHoras.map((h) => bat(HOJE, h))], respostas: [], ajustes: [], config: CONFIG, hoje: HOJE, agora: paraSegundos(agora), ...extra };
 }
@@ -29,8 +29,8 @@ describe('avisosDeBatidas', () => {
     expect(eventos).toEqual([
       [{ tipo: 'entrada', segundos: paraSegundos('07:59:38') }],
       [{ tipo: 'saida_intermediaria', segundos: paraSegundos('12:03:12'), almoco: true }],
-      [{ tipo: 'volta', segundos: paraSegundos('13:15:12'), previsao: paraSegundos('17:50:22') }],
-      [{ tipo: 'resumo_saida', saldoDia: 0, bancoAntes: 970, bancoDepois: 970 }],
+      [{ tipo: 'volta', segundos: paraSegundos('13:15:12'), previsao: paraSegundos('17:49:00') }],
+      [{ tipo: 'resumo_saida', saldoDia: 0, bancoAntes: 960, bancoDepois: 960 }],
     ]);
   });
 
@@ -38,7 +38,7 @@ describe('avisosDeBatidas', () => {
     const d = dados(['07:59:38', '12:03:12', '13:15:12'], '13:15:30');
     const volta = d.batidas.find((b) => b.data === HOJE && b.hora === '13:15:12');
     expect(avisosDeBatidas(volta ? [volta] : [], d)).toEqual([
-      { chave: `batida|${HOJE}-13:15:12`, evento: { tipo: 'volta', segundos: paraSegundos('13:15:12'), previsao: paraSegundos('17:50:22') } },
+      { chave: `batida|${HOJE}-13:15:12`, evento: { tipo: 'volta', segundos: paraSegundos('13:15:12'), previsao: paraSegundos('17:49:00') } },
     ]);
   });
 

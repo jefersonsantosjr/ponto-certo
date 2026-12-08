@@ -171,7 +171,7 @@ export function montarRelatorio(estado: Estado, relogio: Relogio, de: DataISO, a
     ['Feriados', periodo.resumo.feriados],
     ['Pendências', periodo.resumo.pendencias],
     ['Conferência com o Gmail', conf ? `${conf.totalGmail} e-mails = ${conf.totalPlanilha} registros (${dataHoraBR(conf.quando)})${conf.ok ? '' : ' — NÃO BATEU'}` : 'não disponível'],
-    ['Observação', `Horários com segundos, como nos comprovantes. Tolerância da CLT: ${descreverRegraTolerancia(estado.config, ate)}. Batidas manuais não têm comprovante.`],
+    ['Observação', `Horários com segundos, como nos comprovantes; a conta usa só hora e minuto, como o cartão do RH. Tolerância da CLT: ${descreverRegraTolerancia(estado.config, ate)}. Batidas manuais não têm comprovante.`],
   ];
 
   return { nomeArquivo: `ponto_${de}_a_${ate}.xlsx`, de, ate, periodo, resumo, dias, comprovantes, justificativas };

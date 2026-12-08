@@ -19,7 +19,7 @@ describe('montarRelatorio', () => {
     expect(terca[13]).toBe(-1500);
     expect(String(terca[15])).toContain('Saída 10:00:00–10:50:00 PENDENTE');
     expect(String(terca[15])).toContain('Batida 07:57:00 duplicada (ignorada)');
-    expect(String(terca[15])).toContain('Sem tolerância da CLT: entrada 07:56:00 (4min antes) + saída 18:21:00 (21min depois) = 25min no dia, passou de 10min, conta o registrado');
+    expect(String(terca[15])).not.toContain('Tolerância'); // −25min passa de 10min: conta tudo, nada a explicar
     expect(r.dias.pendentes).toEqual([false, true, false, false]);
   });
 
@@ -29,7 +29,7 @@ describe('montarRelatorio', () => {
     expect(r.dias.total[13]).toBe(1920);
     expect(r.dias.total[14]).toBe('−1:33:00');
     expect(r.resumo).toContainEqual(['Banco no início', '−2:05:00']);
-    expect(r.resumo).toContainEqual(['Observação', expect.stringContaining('Tolerância da CLT: variação de entrada (08:00) e saída (18:00) somando até 10min não conta; passou disso, conta o registrado; o almoço conta exato.')]);
+    expect(r.resumo).toContainEqual(['Observação', expect.stringContaining('a conta usa só hora e minuto, como o cartão do RH. Tolerância da CLT: até 10min a mais ou a menos no saldo do dia não conta; passou disso, conta tudo.')]);
   });
 
   it('lista todos os comprovantes do período com NSR e situação', () => {
@@ -55,7 +55,7 @@ describe('montarImpressao (PDF)', () => {
     const terca = impressao.informacoes.find((i) => i.data === '20/10/2026');
     expect(terca?.dia).toBe('ter');
     expect(terca?.texto).toContain('Saída 10:00:00–10:50:00 PENDENTE');
-    expect(terca?.texto).toContain('Sem tolerância da CLT');
+    expect(terca?.texto).toContain('Batida 07:57:00 duplicada (ignorada)');
   });
 
   it('dia sem nenhuma informação não entra na lista', () => {

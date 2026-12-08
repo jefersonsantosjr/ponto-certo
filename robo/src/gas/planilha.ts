@@ -107,8 +107,15 @@ export function acrescentarResposta(r: RespostaGravada): void {
 export function lerAjustes(): AjusteGravado[] {
   return linhas('Ajustes').map((l) => JSON.parse(l[8]) as AjusteGravado);
 }
+function linhaAjuste(a: AjusteGravado): string[] {
+  return [a.id, a.criadoEm, a.autor, a.data, a.tipo, String(a.segundos), a.justificativa, sim(a.ativo), JSON.stringify(a)];
+}
 export function acrescentarAjuste(a: AjusteGravado): void {
-  acrescentar('Ajustes', [[a.id, a.criadoEm, a.autor, a.data, a.tipo, String(a.segundos), a.justificativa, sim(a.ativo), JSON.stringify(a)]]);
+  acrescentar('Ajustes', [linhaAjuste(a)]);
+}
+/** Cancela sem apagar: a linha fica na aba, marcada como não ativa. */
+export function desativarAjuste(id: string): void {
+  reescrever('Ajustes', lerAjustes().filter((a) => a.id === id).map((a) => linhaAjuste({ ...a, ativo: false })));
 }
 
 // ---------- Alertas ----------

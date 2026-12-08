@@ -12,71 +12,53 @@ describe('calcularDia: base', () => {
     expect(d.intervalos).toMatchObject([{ tipo: 'almoco', inicio: h('12:00'), fim: h('13:12') }]);
   });
 
-  it('os segundos entram na conta', () => {
-    const d = diaDeTeste('2026-10-19', ['07:59:38', '12:03:12', '13:15:12', '18:00:00'], { config: SEM_TOLERANCIA });
-    expect(d.trabalhado).toBe(31702);
-    expect(d.saldo).toBe(22);
+  it('a conta usa hora e minuto, sem os segundos, como o cartão do RH', () => {
+    const d = diaDeTeste('2026-10-19', ['07:59:38', '12:03:12', '13:15:12', '18:00:59'], { config: SEM_TOLERANCIA });
+    expect(d.trabalhado).toBe(31740); // 07:59–12:03 + 13:15–18:00 = 8h49
+    expect(d.saldo).toBe(60);
+    expect(d.batidas.map((b) => b.segundos)).toEqual([h('07:59:38'), h('12:03:12'), h('13:15:12'), h('18:00:59')]); // a tela mostra os segundos
   });
 
-  // Tolerância por batida (CLT art. 58 §1º + Súmula 366 do TST): entrada × 08:00 e saída × 18:00.
-  // Até 5min00s em cada uma não conta; a partir de 5min01s conta a diferença inteira.
+  // Tolerância da CLT como o sistema do RH aplica (conferido nos cartões de out/nov 2026): olha o saldo do dia.
+  // De −10min a +10min, zera; passou, conta tudo. O almoço entra no saldo do dia como qualquer outra batida.
   it.each([
-    ['08:00:00', '18:00:00', 0, false],
-    ['08:00:00', '18:10:00', 0, true],
-    ['08:00:00', '18:10:01', 601, false],
-    ['08:10:00', '18:00:00', 0, true],
-    ['08:10:01', '18:00:00', -601, false],
-    ['07:55:00', '18:05:00', 0, true],
-    ['07:55:00', '18:05:01', 601, false],
-    ['08:05:00', '18:05:01', 1, false],
-    ['08:03:00', '18:04:00', 0, true],
-    ['08:07:00', '18:02:00', 0, true],
-    ['07:56:00', '18:21:00', 1500, false],
-  ])('tolerância pela soma das variações: entrada %s, saída %s → saldo %i', (entrada, saida, saldo, aplicada) => {
-    const d = diaDeTeste('2026-10-19', [entrada, '12:00', '13:12', saida]);
+    [['08:00', '12:00', '13:12', '18:00'], 0, false],
+    [['08:00', '12:00', '13:12', '18:10'], 0, true],
+    [['08:00', '12:00', '13:12', '18:11'], 660, false],
+    [['08:00', '12:00', '13:12', '17:50'], 0, true],
+    [['08:00', '12:00', '13:12', '17:49'], -660, false],
+    [['07:57', '13:40', '15:06', '18:07'], 0, true], // almoço 1h26, saldo −4min: zera
+    [['08:00', '14:00', '15:05', '17:45'], 0, true], // saiu 15min antes, saldo −8min: zera
+    [['07:59', '14:00', '15:12', '18:10'], 660, false], // saldo +11min: conta tudo
+    [['08:00:30', '12:00', '13:12', '18:10:45'], 0, true], // pelos minutos dá +10min; com os segundos daria +10min15s
+    [['07:59:59', '12:00', '13:12', '18:10:30'], 660, false], // pelos minutos dá +11min
+  ])('tolerância no saldo do dia: %j → saldo %i', (batidas, saldo, aplicada) => {
+    const d = diaDeTeste('2026-10-19', batidas);
     expect(d.saldo).toBe(saldo);
     expect(d.toleranciaAplicada).toBe(aplicada);
   });
 
-  describe('exemplos do RH (jornada 08:00–17:00, 8h de carga, 1h de almoço)', () => {
+  describe('exemplos do texto do RH (jornada 08:00–17:00, 8h de carga, 1h de almoço)', () => {
     const jornada: VersaoJornada = { ...CONFIG.jornadas[0], saida: h('17:00'), almocoPadrao: 3600, cargaPorDiaSemana: [0, 28800, 28800, 28800, 28800, 28800, 0] };
     const config = { ...CONFIG, jornadas: [jornada] };
 
-    it('exemplo 1: 08:03 e 17:04 somam 7min: nem desconto nem crédito', () => {
+    it('exemplo 1: 08:03 e 17:04 dão +1min no dia: nem desconto nem crédito', () => {
       expect(diaDeTeste('2026-10-19', ['08:03', '12:00', '13:00', '17:04'], { config })).toMatchObject({ saldoBruto: 60, ajusteTolerancia: 60, saldo: 0, toleranciaAplicada: true });
     });
 
-    it('exemplo 2: 08:07 e 17:05 somam 12min: conta o registrado', () => {
-      expect(diaDeTeste('2026-10-19', ['08:07', '12:00', '13:00', '17:05'], { config })).toMatchObject({ saldoBruto: -120, ajusteTolerancia: 0, saldo: -120, toleranciaAplicada: false, tolerancias: [] });
+    it('exemplo 2: 08:07 e 17:05 dão −2min no dia: o sistema do RH zera (o texto dizia que contava)', () => {
+      expect(diaDeTeste('2026-10-19', ['08:07', '12:00', '13:00', '17:05'], { config })).toMatchObject({ saldoBruto: -120, ajusteTolerancia: -120, saldo: 0, toleranciaAplicada: true });
     });
   });
 
-  it('diz o que variou e o que a tolerância segurou (positivo = a favor dela)', () => {
-    expect(diaDeTeste('2026-10-19', ['07:56:00', '12:00', '13:12', '18:03:10']).tolerancias).toEqual([
-      { marcacao: 'entrada', segundos: h('07:56'), diferenca: 240 },
-      { marcacao: 'saida', segundos: h('18:03:10'), diferenca: 190 },
-    ]);
-    expect(diaDeTeste('2026-10-19', ['08:03', '12:00', '13:12', '18:21'])).toMatchObject({
-      tolerancias: [],
-      variacoes: [{ marcacao: 'entrada', segundos: h('08:03'), diferenca: -180 }, { marcacao: 'saida', segundos: h('18:21'), diferenca: 1260 }],
-    });
-    expect(diaDeTeste('2026-10-19', ['08:00', '12:00', '13:12', '18:00'])).toMatchObject({ tolerancias: [], variacoes: [] });
-  });
-
-  it('o almoço conta pela duração exata, sem tolerância', () => {
-    expect(diaDeTeste('2026-10-19', ['08:00', '12:00', '13:15', '18:00'])).toMatchObject({ saldo: -180, toleranciaAplicada: false });
-    expect(diaDeTeste('2026-10-19', ['08:03', '12:00', '13:15', '18:04'])).toMatchObject({ saldoBruto: -120, ajusteTolerancia: 60, saldo: -180, toleranciaAplicada: true });
-  });
-
-  it('dia em andamento: a tolerância vale para a entrada', () => {
-    const d = diaDeTeste('2026-10-23', ['07:59:38']);
-    expect(d.ajusteTolerancia).toBe(22);
-  });
-
-  it('sem horário de referência na jornada (config antiga), usa o total do dia (±10min)', () => {
+  it('a regra é a mesma com ou sem horário de referência na jornada', () => {
     const antiga = { ...CONFIG, jornadas: CONFIG.jornadas.map(({ entrada: _e, saida: _s, ...j }) => j) };
     expect(diaDeTeste('2026-10-19', ['08:00', '12:00', '13:12', '17:50'], { config: antiga })).toMatchObject({ saldoBruto: -600, saldo: 0 });
-    expect(diaDeTeste('2026-10-19', ['08:00', '12:00', '13:12', '17:49:59'], { config: antiga }).saldo).toBe(-601);
+    expect(diaDeTeste('2026-10-19', ['08:00', '12:00', '13:12', '17:49:59'], { config: antiga }).saldo).toBe(-660);
+  });
+
+  it('dia sem carga (fim de semana) não tem tolerância: o pouco que trabalhou conta', () => {
+    expect(diaDeTeste('2026-10-17', ['09:00', '09:08'])).toMatchObject({ saldo: 480, toleranciaAplicada: false });
   });
 
   it('batida até 5min00s depois é duplicada; 5min01s não', () => {
@@ -95,8 +77,8 @@ describe('calcularDia: base', () => {
     const d = diaDeTeste(data, [], { batidas: [manual, comprovante, batida(data, '12:00'), batida(data, '13:12'), batida(data, '18:00')] });
     expect(d.batidas.find((b) => b.id === manual.id)?.duplicada).toBe(true);
     expect(d.batidas.find((b) => b.id === comprovante.id)?.duplicada).toBe(false);
-    expect(d.trabalhado).toBe(31550); // 08:02:10→12:00 (14270) + 13:12→18:00 (17280)
-    expect(d.saldoBruto).toBe(-130);
+    expect(d.trabalhado).toBe(31560); // 08:02→12:00 (14280, sem os segundos) + 13:12→18:00 (17280)
+    expect(d.saldoBruto).toBe(-120);
     expect(d.saldo).toBe(0); // dentro da tolerância
   });
 
